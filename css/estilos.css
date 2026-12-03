@@ -106,10 +106,25 @@ button { font: inherit; }
 .recuento { color: var(--texto-suave); font-size: 0.9rem; margin: 0 0 20px; }
 
 /* ---------- Tarjetas ---------- */
-.rejilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 24px; }
+.rejilla-tarjetas { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px; }
+.bloque + .bloque { margin-top: 36px; }
+.grupo-titulo {
+  font-family: var(--titulos); font-size: 1.5rem; font-weight: 600; margin: 24px 0 4px;
+  padding-top: 32px; border-top: 1px solid var(--borde);
+}
+.bloque:first-child .grupo-titulo { border-top: 0; padding-top: 0; margin-top: 8px; }
+.seccion-titulo {
+  display: flex; align-items: center; gap: 10px;
+  margin: 16px 0 16px; color: var(--acento);
+  font-size: 0.78rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase;
+}
+.seccion-titulo span {
+  padding: 1px 8px; border-radius: 999px; background: var(--acento-tenue);
+  font-size: 0.72rem; letter-spacing: 0; color: var(--texto-suave);
+}
 .tarjeta {
   display: flex; flex-direction: column;
-  padding: 26px 28px 20px;
+  padding: 18px 20px 14px;
   background: var(--tarjeta);
   border: 1px solid var(--borde);
   border-radius: var(--radio);
@@ -130,12 +145,12 @@ button { font: inherit; }
   color: var(--acento);
   font-size: 0.72rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase;
 }
-.tarjeta h3 { font-family: var(--titulos); font-size: 1.15rem; font-weight: 600; margin: 18px 0 24px; line-height: 1.35; word-break: break-word; }
+.tarjeta h3 { font-family: var(--titulos); font-size: 1rem; font-weight: 600; margin: 12px 0 16px; line-height: 1.35; word-break: break-word; }
 .tarjeta-pie {
   margin-top: auto;
   display: flex; justify-content: space-between; align-items: center;
-  padding-top: 16px; border-top: 1px solid var(--borde);
-  color: var(--texto-suave); font-size: 0.85rem;
+  padding-top: 10px; border-top: 1px solid var(--borde);
+  color: var(--texto-suave); font-size: 0.8rem;
 }
 .tarjeta-pie i { color: var(--acento); transition: transform .2s; }
 .tarjeta:hover .tarjeta-pie i { transform: translateX(4px); }

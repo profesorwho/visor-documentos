@@ -25,9 +25,11 @@ Para borrar un documento, ábrelo en GitHub y usa el menú **··· → Delete f
 
 ### Cómo se organiza el listado
 
-- **Subcarpetas = categorías.** `documentos/Facturas recibidas/Factura 12.pdf` aparece con la
-  etiqueta «Facturas recibidas» y con su botón de filtro.
-- **El nombre del archivo es el título.** Los guiones bajos se convierten en espacios.
+- **Primer nivel de carpetas = supuestos.** Cada carpeta de `documentos/` tiene su botón de filtro.
+- **Segundo nivel = secciones.** `documentos/1_Supuesto/2_Banco/03_Extracto.pdf` aparece en el
+  supuesto «Supuesto», sección «Banco», con la etiqueta «Doc. 03».
+- **El nombre del archivo es el título.** Los guiones bajos se convierten en espacios y se añaden
+  las tildes de las palabras habituales (liquidación, nómina, cesión…).
 - **Orden.** Se ordena por nombre. Si quieres forzar un orden, pon un número delante
   (`01_`, `02_`…): se usa para ordenar y no se muestra.
 - **Enlace directo.** Al abrir un documento, la dirección cambia a `…#ver=…`.

@@ -39,18 +39,21 @@
   };
 
   const ICONOS = [
+    [/libro registro|mayor/, "fa-book"],
+    [/factoring|confirming|forfaiting|anticipo|descuento|remesa/, "fa-hand-holding-dollar"],
     [/factura/, "fa-file-invoice"],
     [/albaran|pedido|envio|transporte/, "fa-truck"],
-    [/nomina|seguro social|seguros sociales|\btc\d?\b/, "fa-money-check"],
+    [/nomina|rlc|rnt|seguro social|seguros sociales|personal/, "fa-money-check"],
     [/recibo|ticket/, "fa-receipt"],
     [/banco|bancari|extracto|transferencia|prestamo|cuenta/, "fa-building-columns"],
-    [/letra|pagare|cheque|efecto/, "fa-money-bill-wave"],
+    [/letra|pagare|cheque|efecto|sepa|mandato/, "fa-money-bill-wave"],
     [/modelo|hacienda|iva|irpf|impuesto/, "fa-landmark"],
+    [/contrato|oferta/, "fa-file-signature"],
     [/contrato|escritura/, "fa-file-signature"],
     [/inventario|existencia|almacen/, "fa-boxes-stacked"]
   ];
   const icono = (doc) => {
-    const t = normalizar(doc.categoria + " " + doc.titulo);
+    const t = normalizar(doc.seccion + " " + doc.titulo);
     for (const [re, ic] of ICONOS) if (re.test(t)) return ic;
     return "fa-file-pdf";
   };
@@ -75,19 +78,38 @@
     return new Error("GitHub ha respondido con un error " + r.status + ".");
   }
 
+  // Los nombres de archivo suelen ir sin tildes: corregimos las palabras más habituales.
+  const TILDES = {
+    liquidacion: "liquidación", notificacion: "notificación", comunicacion: "comunicación",
+    confirmacion: "confirmación", financiacion: "financiación", documentacion: "documentación",
+    cesion: "cesión", gestion: "gestión", operacion: "operación", operaciones: "operaciones",
+    nomina: "nómina", nominas: "nóminas", credito: "crédito", creditos: "créditos",
+    pagare: "pagaré", pagares: "pagarés", electronica: "electrónica", electronico: "electrónico",
+    deposito: "depósito", poliza: "póliza", prestamo: "préstamo", interes: "interés",
+    intereses: "intereses", periodo: "período", numero: "número", deposito: "depósito"
+  };
+  const tildar = (t) => t.replace(/[A-Za-z]+/g, (w) => {
+    const c = TILDES[w.toLowerCase()];
+    if (!c) return w;
+    return w[0] === w[0].toUpperCase() ? c[0].toUpperCase() + c.slice(1) : c;
+  });
+  const limpiar = (t) => {
+    const r = tildar(t.replace(/^\d+[\s._-]+/, "").replace(/_/g, " ").trim());
+    return r.charAt(0).toUpperCase() + r.slice(1);
+  };
+
   function describir(ruta, tam) {
     const prefijo = C.carpeta.replace(/^\/+|\/+$/g, "") + "/";
     const relativa = ruta.slice(prefijo.length);
     const partes = relativa.split("/");
     const archivo = partes.pop();
-    const titulo = archivo
-      .replace(/\.pdf$/i, "")
-      .replace(/^\d+[\s._-]+/, "")     // "01_Factura" -> "Factura" (el número solo ordena)
-      .replace(/_/g, " ")
-      .trim();
-    const categoria = partes.length ? partes.map((p) => p.replace(/^\d+[\s._-]+/, "")).join(" · ") : "General";
+    const titulo = limpiar(archivo.replace(/\.pdf$/i, ""));   // "01_Factura" -> "Factura"
+    const grupo = partes.length ? limpiar(partes[0]) : "General";
+    const seccion = partes.slice(1).map(limpiar).join(" · ");
+    const categoria = seccion || grupo;
     const url = ruta.split("/").map(encodeURIComponent).join("/");
-    return { ruta, relativa, titulo, categoria, url, tam };
+    const num = (archivo.match(/^(\d+)[\s._-]/) || [])[1] || "";
+    return { ruta, relativa, titulo, grupo, seccion, categoria, url, tam, num };
   }
 
   async function cargarDocumentos() {
@@ -124,28 +146,46 @@
 
   /* ---------- Listado ---------- */
   function pintarFiltros() {
-    const cats = ["Todas", ...new Set(estado.docs.map((d) => d.categoria))];
-    $("#filtros").innerHTML = cats.length > 2
-      ? cats.map((c) => `<button class="filtro" aria-pressed="${c === estado.categoria}" data-cat="${escapar(c)}">${escapar(c)}</button>`).join("")
+    const grupos = ["Todas", ...new Set(estado.docs.map((d) => d.grupo))];
+    $("#filtros").innerHTML = grupos.length > 2
+      ? grupos.map((g) => `<button class="filtro" aria-pressed="${g === estado.categoria}" data-cat="${escapar(g)}">${escapar(g)}</button>`).join("")
       : "";
   }
+
+  const tarjeta = (d) => `
+      <a class="tarjeta" href="#ver=${encodeURIComponent(d.relativa)}">
+        <span class="etiqueta"><i class="fa-solid ${icono(d)}"></i> ${d.num ? "Doc. " + escapar(d.num) : escapar(d.categoria)}</span>
+        <h3>${escapar(d.titulo)}</h3>
+        <div class="tarjeta-pie"><span>PDF${d.tam ? " · " + tamano(d.tam) : ""}</span><i class="fa-solid fa-arrow-right"></i></div>
+      </a>`;
 
   function pintarListado() {
     const q = normalizar(estado.texto.trim());
     estado.visibles = estado.docs.filter((d) =>
-      (estado.categoria === "Todas" || d.categoria === estado.categoria) &&
-      (!q || normalizar(d.titulo + " " + d.categoria).includes(q))
+      (estado.categoria === "Todas" || d.grupo === estado.categoria) &&
+      (!q || normalizar(d.titulo + " " + d.grupo + " " + d.seccion).includes(q))
     );
 
     const n = estado.visibles.length;
     $("#recuento").textContent = n === 1 ? "1 documento" : n + " documentos";
 
-    $("#rejilla").innerHTML = estado.visibles.map((d) => `
-      <a class="tarjeta" href="#ver=${encodeURIComponent(d.relativa)}">
-        <span class="etiqueta"><i class="fa-solid ${icono(d)}"></i> ${escapar(d.categoria)}</span>
-        <h3>${escapar(d.titulo)}</h3>
-        <div class="tarjeta-pie"><span>PDF${d.tam ? " · " + tamano(d.tam) : ""}</span><i class="fa-solid fa-arrow-right"></i></div>
-      </a>`).join("");
+    // Agrupamos por supuesto (primera carpeta) y sección (subcarpetas), respetando el orden.
+    const bloques = [];
+    for (const d of estado.visibles) {
+      const ultimo = bloques[bloques.length - 1];
+      if (ultimo && ultimo.grupo === d.grupo && ultimo.seccion === d.seccion) ultimo.docs.push(d);
+      else bloques.push({ grupo: d.grupo, seccion: d.seccion, docs: [d] });
+    }
+    const unSoloGrupo = new Set(estado.docs.map((d) => d.grupo)).size < 2;
+    let grupoPrevio = null;
+    $("#rejilla").innerHTML = bloques.map((b) => {
+      let cab = "";
+      if (!unSoloGrupo && b.grupo !== grupoPrevio && estado.categoria === "Todas")
+        cab += `<h3 class="grupo-titulo">${escapar(b.grupo)}</h3>`;
+      grupoPrevio = b.grupo;
+      if (b.seccion) cab += `<h4 class="seccion-titulo">${escapar(b.seccion)} <span>${b.docs.length}</span></h4>`;
+      return `<section class="bloque">${cab}<div class="rejilla-tarjetas">${b.docs.map(tarjeta).join("")}</div></section>`;
+    }).join("");
 
     const aviso = $("#aviso");
     if (!estado.docs.length) {
@@ -180,7 +220,7 @@
     estado.escala = null;
 
     $("#visor-titulo").textContent = doc.titulo;
-    $("#visor-cat").innerHTML = `<i class="fa-solid ${icono(doc)}"></i> ${escapar(doc.categoria)}`;
+    $("#visor-cat").innerHTML = `<i class="fa-solid ${icono(doc)}"></i> ${escapar(doc.categoria)}${doc.num ? " · " + escapar(doc.num) : ""}`;
     $("#abrir").href = doc.url;
     $("#descargar").href = doc.url;
     $("#descargar").setAttribute("download", doc.relativa.split("/").pop());
