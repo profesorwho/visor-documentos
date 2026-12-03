@@ -25,9 +25,9 @@ Para borrar un documento, ábrelo en GitHub y usa el menú **··· → Delete f
 
 ### Cómo se organiza el listado
 
-- **Primer nivel de carpetas = supuestos.** Cada carpeta de `documentos/` tiene su botón de filtro.
-- **Segundo nivel = secciones.** `documentos/1_Supuesto/2_Banco/03_Extracto.pdf` aparece en el
-  supuesto «Supuesto», sección «Banco», con la etiqueta «Doc. 03».
+- **Primer nivel de carpetas = supuestos.** Cada carpeta de `documentos/` es una pestaña.
+- **Segundo nivel = secciones del menú desplegable.** `documentos/1_Supuesto/2_Banco/03_Extracto.pdf` aparece en el
+  supuesto «Supuesto», sección «Banco», con el número 03.
 - **El nombre del archivo es el título.** Los guiones bajos se convierten en espacios y se añaden
   las tildes de las palabras habituales (liquidación, nómina, cesión…).
 - **Orden.** Se ordena por nombre. Si quieres forzar un orden, pon un número delante

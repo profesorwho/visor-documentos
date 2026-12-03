@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <link rel="stylesheet" href="css/estilos.css?v=2">
+  <link rel="stylesheet" href="css/estilos.css?v=3">
 </head>
 <body>
 
@@ -38,16 +38,31 @@
       <h2 class="titulo-seccion">Documentos disponibles</h2>
       <span class="barra-acento"></span>
 
-      <div class="herramientas">
-        <label class="buscador">
-          <i class="fa-solid fa-magnifying-glass"></i>
-          <input id="buscar" type="search" placeholder="Buscar por nombre…" autocomplete="off">
-        </label>
-        <div class="filtros" id="filtros" role="toolbar" aria-label="Filtrar por carpeta"></div>
+      <div class="pestanas" id="pestanas" role="tablist" aria-label="Supuestos"></div>
+
+      <div class="explorador" id="explorador">
+        <aside class="panel-lista">
+          <label class="buscador">
+            <i class="fa-solid fa-magnifying-glass"></i>
+            <input id="buscar" type="search" placeholder="Buscar en este supuesto…" autocomplete="off">
+          </label>
+          <div class="acordeon" id="acordeon"></div>
+        </aside>
+
+        <section class="panel-preview" aria-label="Vista previa">
+          <div class="preview-cabecera">
+            <div class="preview-info">
+              <span class="etiqueta" id="preview-cat"></span>
+              <h3 id="preview-titulo">Selecciona un documento</h3>
+            </div>
+            <button class="boton-secundario" id="ampliar" disabled title="Ver a pantalla completa"><i class="fa-solid fa-expand"></i><span>Pantalla completa</span></button>
+          </div>
+          <div class="preview-lienzo" id="preview" title="Haz clic para ver a pantalla completa">
+            <div class="preview-vacio"><i class="fa-regular fa-file-lines"></i><p>Elige un documento en el menú de la izquierda.</p></div>
+          </div>
+        </section>
       </div>
 
-      <p class="recuento" id="recuento" aria-live="polite"></p>
-      <div class="rejilla" id="rejilla"></div>
       <div class="aviso" id="aviso" hidden></div>
     </div>
   </main>
@@ -61,8 +76,6 @@
   <!-- Visor a pantalla completa -->
   <div class="visor" id="visor" hidden role="dialog" aria-modal="true" aria-labelledby="visor-titulo">
     <div class="visor-barra">
-      <button class="boton-secundario" id="cerrar" title="Volver (Esc)"><i class="fa-solid fa-arrow-left"></i><span>Volver</span></button>
-
       <div class="visor-info">
         <span class="etiqueta" id="visor-cat"></span>
         <h2 id="visor-titulo"></h2>
@@ -78,14 +91,15 @@
         <button class="icono" id="ajustar" title="Ajustar al ancho"><i class="fa-solid fa-left-right"></i></button>
         <span class="separador"></span>
         <a class="icono" id="abrir" target="_blank" rel="noopener" title="Abrir en otra pestaña"><i class="fa-solid fa-arrow-up-right-from-square"></i></a>
-        <a class="boton-principal" id="descargar" download title="Descargar"><i class="fa-solid fa-download"></i><span>Descargar</span></a>
+        <a class="icono" id="descargar" download title="Descargar"><i class="fa-solid fa-download"></i></a>
+        <button class="boton-principal" id="cerrar" title="Atrás (Esc)"><i class="fa-solid fa-arrow-left"></i><span>Atrás</span></button>
       </div>
     </div>
     <div class="visor-paginas" id="paginas"></div>
   </div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-  <script src="js/config.js?v=2"></script>
-  <script src="js/app.js?v=2"></script>
+  <script src="js/config.js?v=3"></script>
+  <script src="js/app.js?v=3"></script>
 </body>
 </html>

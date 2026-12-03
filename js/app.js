@@ -2,40 +2,55 @@
   Visor de documentos PDF para GitHub Pages.
   Lista los PDF de la carpeta configurada leyendo el repositorio con la API
   pública de GitHub, de modo que basta con subir un PDF para que aparezca.
+
+  Estructura esperada:  documentos/<supuesto>/<sección>/<documento>.pdf
 */
 (() => {
   "use strict";
 
   const C = Object.assign({ carpeta: "documentos" }, window.VISOR_CONFIG || {});
   const $ = (s) => document.querySelector(s);
+  const PDFJS = window.pdfjsLib;
+  if (PDFJS) PDFJS.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 
   const estado = {
-    docs: [],        // todos los documentos
-    visibles: [],    // los que pasan el filtro
-    categoria: "Todas",
+    docs: [],
+    grupos: [],
+    grupo: null,         // supuesto activo
     texto: "",
-    actual: -1,      // índice en estado.docs del documento abierto
-    pdf: null,
-    escala: null,    // null = ajustar al ancho
-    turno: 0         // evita mezclar renderizados si se cambia rápido
+    abiertas: new Set(), // secciones desplegadas (clave grupo|sección)
+    sel: -1,             // documento en la vista previa (índice en estado.docs)
+    completo: -1         // documento abierto a pantalla completa
   };
 
   /* ---------- Textos de cabecera ---------- */
   $("#titulo").textContent = C.titulo || "Visor de documentos";
   $("#antetitulo").textContent = C.antetitulo || "Documentación simulada";
   $("#descripcion").textContent = C.descripcion || "";
-  if (C.titulo) document.title = C.titulo + " — El Profesor Who";
+  const tituloPagina = (C.titulo || "Visor de documentos") + " — El Profesor Who";
+  document.title = tituloPagina;
 
   /* ---------- Utilidades ---------- */
   const normalizar = (t) => t.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+  const escapar = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-  const escapar = (t) => t.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-
-  const tamano = (bytes) => {
-    if (!bytes && bytes !== 0) return "";
-    if (bytes < 1024) return bytes + " B";
-    if (bytes < 1024 * 1024) return Math.round(bytes / 1024) + " KB";
-    return (bytes / 1024 / 1024).toFixed(1).replace(".", ",") + " MB";
+  // Los nombres de archivo suelen ir sin tildes: corregimos las palabras más habituales.
+  const TILDES = {
+    liquidacion: "liquidación", notificacion: "notificación", comunicacion: "comunicación",
+    confirmacion: "confirmación", financiacion: "financiación", documentacion: "documentación",
+    cesion: "cesión", gestion: "gestión", operacion: "operación", nomina: "nómina", nominas: "nóminas",
+    credito: "crédito", creditos: "créditos", pagare: "pagaré", pagares: "pagarés",
+    electronica: "electrónica", electronico: "electrónico", deposito: "depósito", poliza: "póliza",
+    prestamo: "préstamo", interes: "interés", periodo: "período", numero: "número", ordenes: "órdenes"
+  };
+  const tildar = (t) => t.replace(/[A-Za-z]+/g, (w) => {
+    const c = TILDES[w.toLowerCase()];
+    if (!c) return w;
+    return w[0] === w[0].toUpperCase() ? c[0].toUpperCase() + c.slice(1) : c;
+  });
+  const limpiar = (t) => {
+    const r = tildar(t.replace(/^\d+[\s._-]+/, "").replace(/_/g, " ").trim());
+    return r.charAt(0).toUpperCase() + r.slice(1);
   };
 
   const ICONOS = [
@@ -43,17 +58,16 @@
     [/factoring|confirming|forfaiting|anticipo|descuento|remesa/, "fa-hand-holding-dollar"],
     [/factura/, "fa-file-invoice"],
     [/albaran|pedido|envio|transporte/, "fa-truck"],
-    [/nomina|rlc|rnt|seguro social|seguros sociales|personal/, "fa-money-check"],
+    [/nomina|rlc|rnt|seguros sociales|personal/, "fa-money-check"],
     [/recibo|ticket/, "fa-receipt"],
     [/banco|bancari|extracto|transferencia|prestamo|cuenta/, "fa-building-columns"],
     [/letra|pagare|cheque|efecto|sepa|mandato/, "fa-money-bill-wave"],
     [/modelo|hacienda|iva|irpf|impuesto/, "fa-landmark"],
-    [/contrato|oferta/, "fa-file-signature"],
-    [/contrato|escritura/, "fa-file-signature"],
+    [/contrato|oferta|escritura/, "fa-file-signature"],
     [/inventario|existencia|almacen/, "fa-boxes-stacked"]
   ];
-  const icono = (doc) => {
-    const t = normalizar(doc.seccion + " " + doc.titulo);
+  const icono = (texto) => {
+    const t = normalizar(texto);
     for (const [re, ic] of ICONOS) if (re.test(t)) return ic;
     return "fa-file-pdf";
   };
@@ -78,38 +92,17 @@
     return new Error("GitHub ha respondido con un error " + r.status + ".");
   }
 
-  // Los nombres de archivo suelen ir sin tildes: corregimos las palabras más habituales.
-  const TILDES = {
-    liquidacion: "liquidación", notificacion: "notificación", comunicacion: "comunicación",
-    confirmacion: "confirmación", financiacion: "financiación", documentacion: "documentación",
-    cesion: "cesión", gestion: "gestión", operacion: "operación", operaciones: "operaciones",
-    nomina: "nómina", nominas: "nóminas", credito: "crédito", creditos: "créditos",
-    pagare: "pagaré", pagares: "pagarés", electronica: "electrónica", electronico: "electrónico",
-    deposito: "depósito", poliza: "póliza", prestamo: "préstamo", interes: "interés",
-    intereses: "intereses", periodo: "período", numero: "número", deposito: "depósito"
-  };
-  const tildar = (t) => t.replace(/[A-Za-z]+/g, (w) => {
-    const c = TILDES[w.toLowerCase()];
-    if (!c) return w;
-    return w[0] === w[0].toUpperCase() ? c[0].toUpperCase() + c.slice(1) : c;
-  });
-  const limpiar = (t) => {
-    const r = tildar(t.replace(/^\d+[\s._-]+/, "").replace(/_/g, " ").trim());
-    return r.charAt(0).toUpperCase() + r.slice(1);
-  };
-
   function describir(ruta, tam) {
     const prefijo = C.carpeta.replace(/^\/+|\/+$/g, "") + "/";
     const relativa = ruta.slice(prefijo.length);
     const partes = relativa.split("/");
     const archivo = partes.pop();
-    const titulo = limpiar(archivo.replace(/\.pdf$/i, ""));   // "01_Factura" -> "Factura"
+    const titulo = limpiar(archivo.replace(/\.pdf$/i, ""));
     const grupo = partes.length ? limpiar(partes[0]) : "General";
-    const seccion = partes.slice(1).map(limpiar).join(" · ");
-    const categoria = seccion || grupo;
-    const url = ruta.split("/").map(encodeURIComponent).join("/");
+    const seccion = partes.length > 1 ? partes.slice(1).map(limpiar).join(" · ") : "Documentos";
     const num = (archivo.match(/^(\d+)[\s._-]/) || [])[1] || "";
-    return { ruta, relativa, titulo, grupo, seccion, categoria, url, tam, num };
+    const url = ruta.split("/").map(encodeURIComponent).join("/");
+    return { relativa, titulo, grupo, seccion, num, url, tam };
   }
 
   async function cargarDocumentos() {
@@ -144,139 +137,141 @@
     return docs;
   }
 
-  /* ---------- Listado ---------- */
-  function pintarFiltros() {
-    const grupos = ["Todas", ...new Set(estado.docs.map((d) => d.grupo))];
-    $("#filtros").innerHTML = grupos.length > 2
-      ? grupos.map((g) => `<button class="filtro" aria-pressed="${g === estado.categoria}" data-cat="${escapar(g)}">${escapar(g)}</button>`).join("")
-      : "";
-  }
-
-  const tarjeta = (d) => `
-      <a class="tarjeta" href="#ver=${encodeURIComponent(d.relativa)}">
-        <span class="etiqueta"><i class="fa-solid ${icono(d)}"></i> ${d.num ? "Doc. " + escapar(d.num) : escapar(d.categoria)}</span>
-        <h3>${escapar(d.titulo)}</h3>
-        <div class="tarjeta-pie"><span>PDF${d.tam ? " · " + tamano(d.tam) : ""}</span><i class="fa-solid fa-arrow-right"></i></div>
-      </a>`;
-
-  function pintarListado() {
-    const q = normalizar(estado.texto.trim());
-    estado.visibles = estado.docs.filter((d) =>
-      (estado.categoria === "Todas" || d.grupo === estado.categoria) &&
-      (!q || normalizar(d.titulo + " " + d.grupo + " " + d.seccion).includes(q))
-    );
-
-    const n = estado.visibles.length;
-    $("#recuento").textContent = n === 1 ? "1 documento" : n + " documentos";
-
-    // Agrupamos por supuesto (primera carpeta) y sección (subcarpetas), respetando el orden.
-    const bloques = [];
-    for (const d of estado.visibles) {
-      const ultimo = bloques[bloques.length - 1];
-      if (ultimo && ultimo.grupo === d.grupo && ultimo.seccion === d.seccion) ultimo.docs.push(d);
-      else bloques.push({ grupo: d.grupo, seccion: d.seccion, docs: [d] });
-    }
-    const unSoloGrupo = new Set(estado.docs.map((d) => d.grupo)).size < 2;
-    let grupoPrevio = null;
-    $("#rejilla").innerHTML = bloques.map((b) => {
-      let cab = "";
-      if (!unSoloGrupo && b.grupo !== grupoPrevio && estado.categoria === "Todas")
-        cab += `<h3 class="grupo-titulo">${escapar(b.grupo)}</h3>`;
-      grupoPrevio = b.grupo;
-      if (b.seccion) cab += `<h4 class="seccion-titulo">${escapar(b.seccion)} <span>${b.docs.length}</span></h4>`;
-      return `<section class="bloque">${cab}<div class="rejilla-tarjetas">${b.docs.map(tarjeta).join("")}</div></section>`;
+  /* ---------- Pestañas de supuestos ---------- */
+  function pintarPestanas() {
+    $("#pestanas").innerHTML = estado.grupos.map((g, i) => {
+      const n = estado.docs.filter((d) => d.grupo === g).length;
+      const activo = g === estado.grupo;
+      return `<button class="pestana" role="tab" aria-selected="${activo}" data-grupo="${escapar(g)}">
+        <span class="pestana-num">${i + 1}</span>${escapar(g)}<span class="pestana-total">${n}</span></button>`;
     }).join("");
-
-    const aviso = $("#aviso");
-    if (!estado.docs.length) {
-      aviso.hidden = false;
-      aviso.innerHTML = `<strong>Todavía no hay documentos.</strong> Subid los PDF a la carpeta <code>${escapar(C.carpeta)}/</code> del repositorio y aparecerán aquí en un par de minutos.`;
-    } else if (!n) {
-      aviso.hidden = false;
-      aviso.textContent = "Ningún documento coincide con la búsqueda.";
-    } else {
-      aviso.hidden = true;
-    }
   }
 
-  $("#buscar").addEventListener("input", (e) => { estado.texto = e.target.value; pintarListado(); });
-  $("#filtros").addEventListener("click", (e) => {
-    const b = e.target.closest(".filtro");
-    if (!b) return;
-    estado.categoria = b.dataset.cat;
-    pintarFiltros();
-    pintarListado();
+  $("#pestanas").addEventListener("click", (e) => {
+    const b = e.target.closest(".pestana");
+    if (!b || b.dataset.grupo === estado.grupo) return;
+    cambiarGrupo(b.dataset.grupo);
   });
 
-  /* ---------- Visor ---------- */
-  if (window.pdfjsLib) {
-    pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+  function cambiarGrupo(grupo, docInicial) {
+    estado.grupo = grupo;
+    estado.texto = "";
+    $("#buscar").value = "";
+    const docsGrupo = estado.docs.filter((d) => d.grupo === grupo);
+    const primero = docInicial !== undefined ? estado.docs[docInicial] : docsGrupo[0];
+    estado.abiertas = new Set(primero ? [grupo + "|" + primero.seccion] : []);
+    pintarPestanas();
+    pintarAcordeon();
+    if (primero && !esMovil()) seleccionar(estado.docs.indexOf(primero));
+    else limpiarPreview();
   }
 
-  async function abrir(indice) {
-    const doc = estado.docs[indice];
-    if (!doc) return cerrar();
-    estado.actual = indice;
-    estado.escala = null;
+  /* ---------- Acordeón ---------- */
+  function pintarAcordeon() {
+    const q = normalizar(estado.texto.trim());
+    const secciones = [];
+    estado.docs.forEach((d, i) => {
+      if (d.grupo !== estado.grupo) return;
+      if (q && !normalizar(d.titulo + " " + d.seccion).includes(q)) return;
+      let s = secciones[secciones.length - 1];
+      if (!s || s.nombre !== d.seccion) secciones.push(s = { nombre: d.seccion, docs: [] });
+      s.docs.push(i);
+    });
 
-    $("#visor-titulo").textContent = doc.titulo;
-    $("#visor-cat").innerHTML = `<i class="fa-solid ${icono(doc)}"></i> ${escapar(doc.categoria)}${doc.num ? " · " + escapar(doc.num) : ""}`;
-    $("#abrir").href = doc.url;
-    $("#descargar").href = doc.url;
-    $("#descargar").setAttribute("download", doc.relativa.split("/").pop());
-    $("#anterior").disabled = indice === 0;
-    $("#siguiente").disabled = indice === estado.docs.length - 1;
-    document.title = doc.titulo + " — Visor de documentos";
-
-    $("#visor").hidden = false;
-    document.body.classList.add("sin-scroll");
-    $("#cerrar").focus();
-
-    const paginas = $("#paginas");
-    const turno = ++estado.turno;
-    paginas.innerHTML = `<div class="cargando"><i class="fa-solid fa-spinner fa-spin"></i> Cargando documento…</div>`;
-    paginas.scrollTop = 0;
-
-    if (!window.pdfjsLib) {
-      // Sin PDF.js (CDN bloqueado): usamos el visor del navegador.
-      paginas.innerHTML = `<iframe src="${doc.url}" title="${escapar(doc.titulo)}"></iframe>`;
+    if (!secciones.length) {
+      $("#acordeon").innerHTML = `<p class="acordeon-vacio">Ningún documento coincide con la búsqueda.</p>`;
       return;
     }
 
+    $("#acordeon").innerHTML = secciones.map((s) => {
+      const clave = estado.grupo + "|" + s.nombre;
+      const abierta = q ? true : estado.abiertas.has(clave);
+      return `<div class="apartado${abierta ? " abierta" : ""}">
+        <button class="seccion-cab" aria-expanded="${abierta}" data-clave="${escapar(clave)}">
+          <i class="fa-solid ${icono(s.nombre)} seccion-icono"></i>
+          <span class="seccion-nombre">${escapar(s.nombre)}</span>
+          <span class="seccion-total">${s.docs.length}</span>
+          <i class="fa-solid fa-chevron-down seccion-flecha"></i>
+        </button>
+        <ul class="seccion-docs">${s.docs.map((i) => {
+          const d = estado.docs[i];
+          return `<li><button class="doc${i === estado.sel ? " activo" : ""}" data-i="${i}" title="${escapar(d.titulo)}">
+            <span class="doc-num">${escapar(d.num || "·")}</span><span class="doc-titulo">${escapar(d.titulo)}</span></button></li>`;
+        }).join("")}</ul>
+      </div>`;
+    }).join("");
+  }
+
+  $("#acordeon").addEventListener("click", (e) => {
+    const cab = e.target.closest(".seccion-cab");
+    if (cab) {
+      const clave = cab.dataset.clave;
+      if (estado.abiertas.has(clave)) estado.abiertas.delete(clave); else estado.abiertas.add(clave);
+      const sec = cab.parentElement;
+      sec.classList.toggle("abierta");
+      cab.setAttribute("aria-expanded", sec.classList.contains("abierta"));
+      return;
+    }
+    const doc = e.target.closest(".doc");
+    if (!doc) return;
+    const i = Number(doc.dataset.i);
+    if (esMovil()) irA(i);            // en el móvil no hay vista previa: abrimos directamente
+    else seleccionar(i);
+  });
+  $("#acordeon").addEventListener("dblclick", (e) => {
+    const doc = e.target.closest(".doc");
+    if (doc) irA(Number(doc.dataset.i));
+  });
+
+  $("#buscar").addEventListener("input", (e) => { estado.texto = e.target.value; pintarAcordeon(); });
+
+  const esMovil = () => window.matchMedia("(max-width: 900px)").matches;
+
+  /* ---------- Renderizado de PDF (vista previa y pantalla completa) ---------- */
+  function crearLienzo(contenedor, opciones) {
+    return { contenedor, pdf: null, turno: 0, escala: null, ajuste: 1, ...opciones };
+  }
+
+  async function cargar(v, doc) {
+    const turno = ++v.turno;
+    v.escala = null;
+    v.contenedor.innerHTML = `<div class="cargando"><i class="fa-solid fa-spinner fa-spin"></i> Cargando documento…</div>`;
+    v.contenedor.scrollTop = 0;
+    if (v.pdf) { v.pdf.destroy(); v.pdf = null; }
+
+    if (!PDFJS) {
+      // Sin PDF.js (CDN bloqueado): usamos el visor del navegador.
+      v.contenedor.innerHTML = `<iframe src="${doc.url}" title="${escapar(doc.titulo)}"></iframe>`;
+      return;
+    }
     try {
-      if (estado.pdf) { estado.pdf.destroy(); estado.pdf = null; }
-      const pdf = await pdfjsLib.getDocument(doc.url).promise;
-      if (turno !== estado.turno) return pdf.destroy();
-      estado.pdf = pdf;
-      await renderizar();
+      const pdf = await PDFJS.getDocument(doc.url).promise;
+      if (turno !== v.turno) return pdf.destroy();
+      v.pdf = pdf;
+      await pintar(v);
     } catch (err) {
-      if (turno !== estado.turno) return;
-      paginas.innerHTML = `<div class="aviso"><strong>No se ha podido abrir el documento.</strong><br>
+      if (turno !== v.turno) return;
+      v.contenedor.innerHTML = `<div class="aviso"><strong>No se ha podido abrir el documento.</strong><br>
         Si lo acabáis de subir, GitHub tarda un par de minutos en publicarlo. Probad también a
         <a href="${doc.url}" target="_blank" rel="noopener">abrirlo en otra pestaña</a>.</div>`;
     }
   }
 
-  async function renderizar() {
-    const pdf = estado.pdf;
+  async function pintar(v) {
+    const pdf = v.pdf;
     if (!pdf) return;
-    const turno = ++estado.turno;
-    const contenedor = $("#paginas");
-    const ancho = contenedor.clientWidth - (window.innerWidth < 760 ? 16 : 40);
+    const turno = ++v.turno;
+    const ancho = v.contenedor.clientWidth - v.margen;
     const ratio = window.devicePixelRatio || 1;
-
     const primera = await pdf.getPage(1);
-    const base = primera.getViewport({ scale: 1 });
-    if (estado.escala === null) {
-      // Ajustar al ancho, sin pasar del 150 % para que no quede enorme en pantallas anchas.
-      estado.escalaAjuste = Math.min(ancho / base.width, 1.5);
-    }
-    const escala = estado.escala ?? estado.escalaAjuste;
-    $("#zoom").textContent = Math.round(escala * 100) + " %";
+    if (turno !== v.turno) return;
+    if (v.escala === null) v.ajuste = Math.min(ancho / primera.getViewport({ scale: 1 }).width, v.maxAjuste);
+    const escala = v.escala ?? v.ajuste;
+    if (v.alCambiarEscala) v.alCambiarEscala(escala);
 
     for (let i = 1; i <= pdf.numPages; i++) {
       const pagina = i === 1 ? primera : await pdf.getPage(i);
-      if (turno !== estado.turno) return;
+      if (turno !== v.turno) return;
       const vp = pagina.getViewport({ scale: escala });
       const canvas = document.createElement("canvas");
       canvas.width = Math.floor(vp.width * ratio);
@@ -284,7 +279,7 @@
       canvas.style.width = Math.floor(vp.width) + "px";
       canvas.style.height = Math.floor(vp.height) + "px";
       canvas.setAttribute("aria-label", "Página " + i + " de " + pdf.numPages);
-      if (i === 1) contenedor.replaceChildren(canvas); else contenedor.appendChild(canvas);
+      if (i === 1) v.contenedor.replaceChildren(canvas); else v.contenedor.appendChild(canvas);
       await pagina.render({
         canvasContext: canvas.getContext("2d"),
         viewport: vp,
@@ -293,73 +288,152 @@
     }
   }
 
-  function zoom(factor) {
-    if (!estado.pdf) return;
-    const actual = estado.escala ?? estado.escalaAjuste ?? 1;
-    estado.escala = Math.min(4, Math.max(0.3, actual * factor));
-    renderizar();
+  const preview = crearLienzo($("#preview"), { margen: 32, maxAjuste: 1.6 });
+  const completo = crearLienzo($("#paginas"), {
+    margen: window.innerWidth < 760 ? 16 : 40,
+    maxAjuste: 1.5,
+    alCambiarEscala: (e) => { $("#zoom").textContent = Math.round(e * 100) + " %"; }
+  });
+
+  /* ---------- Vista previa ---------- */
+  function seleccionar(i) {
+    const d = estado.docs[i];
+    if (!d) return;
+    estado.sel = i;
+    document.querySelectorAll(".doc.activo").forEach((b) => b.classList.remove("activo"));
+    const boton = document.querySelector(`.doc[data-i="${i}"]`);
+    if (boton) boton.classList.add("activo");
+    $("#preview-cat").hidden = false;
+    $("#preview-cat").innerHTML = `<i class="fa-solid ${icono(d.seccion + " " + d.titulo)}"></i> ${escapar(d.seccion)}${d.num ? " · Doc. " + escapar(d.num) : ""}`;
+    $("#preview-titulo").textContent = d.titulo;
+    $("#ampliar").disabled = false;
+    cargar(preview, d);
   }
 
-  function cerrar() {
-    estado.turno++;
-    estado.actual = -1;
-    if (estado.pdf) { estado.pdf.destroy(); estado.pdf = null; }
+  function limpiarPreview() {
+    estado.sel = -1;
+    preview.turno++;
+    $("#preview-cat").hidden = true;
+    $("#preview-titulo").textContent = "Selecciona un documento";
+    $("#ampliar").disabled = true;
+    preview.contenedor.innerHTML = `<div class="preview-vacio"><i class="fa-regular fa-file-lines"></i><p>Elige un documento en el menú de la izquierda.</p></div>`;
+  }
+
+  $("#preview").addEventListener("click", (e) => {
+    if (estado.sel >= 0 && !e.target.closest("a")) irA(estado.sel);
+  });
+  $("#ampliar").addEventListener("click", () => estado.sel >= 0 && irA(estado.sel));
+
+  /* ---------- Pantalla completa ---------- */
+  const docsDelGrupo = () => estado.docs.map((d, i) => i).filter((i) => estado.docs[i].grupo === estado.grupo);
+
+  function abrirCompleto(i) {
+    const d = estado.docs[i];
+    if (!d) return;
+    if (d.grupo !== estado.grupo) cambiarGrupo(d.grupo, i);
+    if (estado.sel !== i && !esMovil()) {
+      estado.abiertas.add(d.grupo + "|" + d.seccion);
+      pintarAcordeon();
+      seleccionar(i);
+    }
+    estado.completo = i;
+    const lista = docsDelGrupo();
+    const pos = lista.indexOf(i);
+
+    $("#visor-titulo").textContent = d.titulo;
+    $("#visor-cat").innerHTML = `<i class="fa-solid ${icono(d.seccion + " " + d.titulo)}"></i> ${escapar(d.seccion)}${d.num ? " · " + escapar(d.num) : ""}`;
+    $("#abrir").href = d.url;
+    $("#descargar").href = d.url;
+    $("#descargar").setAttribute("download", d.relativa.split("/").pop());
+    $("#anterior").disabled = pos <= 0;
+    $("#siguiente").disabled = pos === lista.length - 1;
+    document.title = d.titulo + " — Visor de documentos";
+
+    $("#visor").hidden = false;
+    document.body.classList.add("sin-scroll");
+    $("#cerrar").focus();
+    cargar(completo, d);
+  }
+
+  function cerrarCompleto() {
+    completo.turno++;
+    if (completo.pdf) { completo.pdf.destroy(); completo.pdf = null; }
+    estado.completo = -1;
     $("#visor").hidden = true;
     $("#paginas").innerHTML = "";
     document.body.classList.remove("sin-scroll");
-    document.title = (C.titulo || "Visor de documentos") + " — El Profesor Who";
+    document.title = tituloPagina;
   }
 
-  const irA = (indice) => { location.hash = "ver=" + encodeURIComponent(estado.docs[indice].relativa); };
-  const volver = () => {
+  const irA = (i) => { location.hash = "ver=" + encodeURIComponent(estado.docs[i].relativa); };
+  const atras = () => {
     history.replaceState(null, "", location.pathname + location.search);
-    cerrar();
+    cerrarCompleto();
+  };
+  const desplazar = (paso) => {
+    const lista = docsDelGrupo();
+    const destino = lista[lista.indexOf(estado.completo) + paso];
+    if (destino !== undefined) irA(destino);
   };
 
-  $("#cerrar").addEventListener("click", volver);
-  $("#anterior").addEventListener("click", () => estado.actual > 0 && irA(estado.actual - 1));
-  $("#siguiente").addEventListener("click", () => estado.actual < estado.docs.length - 1 && irA(estado.actual + 1));
+  $("#cerrar").addEventListener("click", atras);
+  $("#anterior").addEventListener("click", () => desplazar(-1));
+  $("#siguiente").addEventListener("click", () => desplazar(1));
+  const zoom = (f) => {
+    if (!completo.pdf) return;
+    completo.escala = Math.min(4, Math.max(0.3, (completo.escala ?? completo.ajuste) * f));
+    pintar(completo);
+  };
   $("#mas").addEventListener("click", () => zoom(1.2));
   $("#menos").addEventListener("click", () => zoom(1 / 1.2));
-  $("#ajustar").addEventListener("click", () => { estado.escala = null; renderizar(); });
+  $("#ajustar").addEventListener("click", () => { completo.escala = null; pintar(completo); });
 
   document.addEventListener("keydown", (e) => {
     if ($("#visor").hidden) return;
-    if (e.key === "Escape") volver();
+    if (e.key === "Escape") atras();
     else if (e.key === "+" || e.key === "=") zoom(1.2);
     else if (e.key === "-") zoom(1 / 1.2);
-    else if (e.key === "ArrowRight" && e.altKey) $("#siguiente").click();
-    else if (e.key === "ArrowLeft" && e.altKey) $("#anterior").click();
+    else if (e.key === "ArrowRight" && e.altKey) desplazar(1);
+    else if (e.key === "ArrowLeft" && e.altKey) desplazar(-1);
   });
 
   let temporizador;
   window.addEventListener("resize", () => {
-    if ($("#visor").hidden || estado.escala !== null) return;
     clearTimeout(temporizador);
-    temporizador = setTimeout(renderizar, 200);
+    temporizador = setTimeout(() => {
+      completo.margen = window.innerWidth < 760 ? 16 : 40;
+      if (!$("#visor").hidden && completo.escala === null) pintar(completo);
+      if (preview.pdf && !esMovil()) pintar(preview);
+    }, 200);
   });
 
   /* ---------- Enlaces directos: #ver=carpeta/archivo.pdf ---------- */
   function segunHash() {
     const m = location.hash.match(/^#ver=(.+)$/);
-    if (!m) { if (!$("#visor").hidden) cerrar(); return; }
+    if (!m) { if (!$("#visor").hidden) cerrarCompleto(); return; }
     const relativa = decodeURIComponent(m[1]);
     const i = estado.docs.findIndex((d) => d.relativa === relativa);
-    if (i >= 0) abrir(i);
+    if (i >= 0) abrirCompleto(i);
   }
   window.addEventListener("hashchange", segunHash);
 
   /* ---------- Arranque ---------- */
   (async () => {
-    $("#rejilla").innerHTML = `<div class="cargando"><i class="fa-solid fa-spinner fa-spin"></i> Cargando documentos…</div>`;
+    $("#acordeon").innerHTML = `<div class="cargando"><i class="fa-solid fa-spinner fa-spin"></i> Cargando documentos…</div>`;
     try {
       estado.docs = await cargarDocumentos();
-      pintarFiltros();
-      pintarListado();
+      estado.grupos = [...new Set(estado.docs.map((d) => d.grupo))];
+      if (!estado.docs.length) {
+        $("#explorador").hidden = true;
+        const aviso = $("#aviso");
+        aviso.hidden = false;
+        aviso.innerHTML = `<strong>Todavía no hay documentos.</strong> Subid los PDF a la carpeta <code>${escapar(C.carpeta)}/</code> del repositorio y aparecerán aquí en un par de minutos.`;
+        return;
+      }
+      cambiarGrupo(estado.grupos[0]);
       segunHash();
     } catch (err) {
-      $("#rejilla").innerHTML = "";
-      $("#recuento").textContent = "";
+      $("#explorador").hidden = true;
       const aviso = $("#aviso");
       aviso.hidden = false;
       aviso.innerHTML = `<strong>No he podido cargar la lista de documentos.</strong><br>${err.message}`;
