@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Visor de documentos — El Profesor Who</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="css/estilos.css">
+</head>
+<body>
+
+  <nav class="nav">
+    <div class="contenedor nav-interior">
+      <a class="marca" href="https://profesorwho.com/">El Profesor <span>Who</span></a>
+      <ul class="nav-enlaces">
+        <li><a href="#documentos">Documentos</a></li>
+        <li><a href="https://profesorwho.com/" target="_blank" rel="noopener">profesorwho.com <i class="fa-solid fa-arrow-up-right-from-square"></i></a></li>
+      </ul>
+    </div>
+  </nav>
+
+  <header class="hero">
+    <div class="contenedor">
+      <span class="insignia"><i class="fa-solid fa-folder-open"></i> <span id="antetitulo">Documentación simulada</span></span>
+      <h1 id="titulo">Visor de documentos</h1>
+      <p class="hero-texto" id="descripcion"></p>
+    </div>
+  </header>
+
+  <main id="documentos" class="seccion">
+    <div class="contenedor">
+      <p class="antetitulo">Biblioteca</p>
+      <h2 class="titulo-seccion">Documentos disponibles</h2>
+      <span class="barra-acento"></span>
+
+      <div class="herramientas">
+        <label class="buscador">
+          <i class="fa-solid fa-magnifying-glass"></i>
+          <input id="buscar" type="search" placeholder="Buscar por nombre…" autocomplete="off">
+        </label>
+        <div class="filtros" id="filtros" role="toolbar" aria-label="Filtrar por carpeta"></div>
+      </div>
+
+      <p class="recuento" id="recuento" aria-live="polite"></p>
+      <div class="rejilla" id="rejilla"></div>
+      <div class="aviso" id="aviso" hidden></div>
+    </div>
+  </main>
+
+  <footer class="pie">
+    <div class="contenedor">
+      profesorwho.com · Documentos simulados con fines didácticos, sin validez fiscal ni contable.
+    </div>
+  </footer>
+
+  <!-- Visor a pantalla completa -->
+  <div class="visor" id="visor" hidden role="dialog" aria-modal="true" aria-labelledby="visor-titulo">
+    <div class="visor-barra">
+      <button class="boton-secundario" id="cerrar" title="Volver (Esc)"><i class="fa-solid fa-arrow-left"></i><span>Volver</span></button>
+
+      <div class="visor-info">
+        <span class="etiqueta" id="visor-cat"></span>
+        <h2 id="visor-titulo"></h2>
+      </div>
+
+      <div class="visor-acciones">
+        <button class="icono" id="anterior" title="Documento anterior"><i class="fa-solid fa-chevron-left"></i></button>
+        <button class="icono" id="siguiente" title="Documento siguiente"><i class="fa-solid fa-chevron-right"></i></button>
+        <span class="separador"></span>
+        <button class="icono" id="menos" title="Alejar (−)"><i class="fa-solid fa-magnifying-glass-minus"></i></button>
+        <span class="zoom" id="zoom">100 %</span>
+        <button class="icono" id="mas" title="Acercar (+)"><i class="fa-solid fa-magnifying-glass-plus"></i></button>
+        <button class="icono" id="ajustar" title="Ajustar al ancho"><i class="fa-solid fa-left-right"></i></button>
+        <span class="separador"></span>
+        <a class="icono" id="abrir" target="_blank" rel="noopener" title="Abrir en otra pestaña"><i class="fa-solid fa-arrow-up-right-from-square"></i></a>
+        <a class="boton-principal" id="descargar" download title="Descargar"><i class="fa-solid fa-download"></i><span>Descargar</span></a>
+      </div>
+    </div>
+    <div class="visor-paginas" id="paginas"></div>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
