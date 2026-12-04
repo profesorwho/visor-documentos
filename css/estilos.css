@@ -230,9 +230,9 @@ button { font: inherit; }
 
 .visor-paginas {
   flex: 1; overflow: auto; padding: 28px 20px 48px; text-align: center;
-  touch-action: pan-y pinch-zoom; will-change: transform;
+  /* El navegador solo desplaza; el pellizco y el doble toque los gestiona el visor. */
+  touch-action: pan-x pan-y;
 }
-.visor-paginas.ancho { touch-action: auto; }
 .posicion { min-width: 54px; text-align: center; color: var(--texto-suave); font-size: 0.85rem; font-variant-numeric: tabular-nums; }
 .pista {
   position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%);
@@ -245,7 +245,7 @@ button { font: inherit; }
 .pista i { color: var(--acento); }
 .pista.fuera { opacity: 0; }
 .visor-paginas canvas {
-  display: block; margin: 0 auto 20px;
+  display: block; margin: 0 auto 20px; max-width: none;
   background: #fff; border-radius: 4px;
   box-shadow: 0 10px 40px rgba(0,0,0,.45);
 }

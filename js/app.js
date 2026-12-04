@@ -259,35 +259,53 @@
     }
   }
 
-  async function pintar(v) {
+  // conservar = true: vuelve a dibujar a otra escala sin parpadeo (se dibuja aparte y se cambia de golpe,
+  // manteniendo la posición de desplazamiento). Se usa al hacer zoom.
+  async function pintar(v, conservar) {
     const pdf = v.pdf;
     if (!pdf) return;
     const turno = ++v.turno;
-    const ancho = v.contenedor.clientWidth - v.margen;
+    const z = v.contenedor;
+    const ancho = z.clientWidth - v.margen;
     const ratio = window.devicePixelRatio || 1;
     const primera = await pdf.getPage(1);
     if (turno !== v.turno) return;
-    if (v.escala === null) v.ajuste = Math.min(ancho / primera.getViewport({ scale: 1 }).width, v.maxAjuste);
+    v.ajuste = Math.min(ancho / primera.getViewport({ scale: 1 }).width, v.maxAjuste);
     const escala = v.escala ?? v.ajuste;
     if (v.alCambiarEscala) v.alCambiarEscala(escala);
 
+    const nuevos = [];
     for (let i = 1; i <= pdf.numPages; i++) {
       const pagina = i === 1 ? primera : await pdf.getPage(i);
       if (turno !== v.turno) return;
       const vp = pagina.getViewport({ scale: escala });
+      // Los móviles no admiten lienzos enormes: limitamos la resolución a unos 16 megapíxeles por página.
+      const r = Math.min(ratio, Math.sqrt(16e6 / (vp.width * vp.height)));
       const canvas = document.createElement("canvas");
-      canvas.width = Math.floor(vp.width * ratio);
-      canvas.height = Math.floor(vp.height * ratio);
+      canvas.width = Math.floor(vp.width * r);
+      canvas.height = Math.floor(vp.height * r);
       canvas.style.width = Math.floor(vp.width) + "px";
       canvas.style.height = Math.floor(vp.height) + "px";
+      canvas.dataset.w = vp.width;
+      canvas.dataset.h = vp.height;
       canvas.setAttribute("aria-label", "Página " + i + " de " + pdf.numPages);
-      if (i === 1) v.contenedor.replaceChildren(canvas); else v.contenedor.appendChild(canvas);
-      if (i === 1 && v.alPintar) v.alPintar();
+      if (conservar) nuevos.push(canvas);
+      else {
+        if (i === 1) z.replaceChildren(canvas); else z.appendChild(canvas);
+        if (i === 1) { v.escalaPintada = v.escalaVisual = escala; if (v.alPintar) v.alPintar(); }
+      }
       await pagina.render({
         canvasContext: canvas.getContext("2d"),
         viewport: vp,
-        transform: ratio !== 1 ? [ratio, 0, 0, ratio, 0, 0] : null
+        transform: r !== 1 ? [r, 0, 0, r, 0, 0] : null
       }).promise;
+    }
+    if (conservar && turno === v.turno) {
+      const sl = z.scrollLeft, st = z.scrollTop;
+      z.replaceChildren(...nuevos);
+      z.scrollLeft = sl; z.scrollTop = st;
+      v.escalaPintada = v.escalaVisual = escala;
+      if (v.alPintar) v.alPintar();
     }
   }
 
@@ -389,14 +407,41 @@
   $("#cerrar").addEventListener("click", atras);
   $("#anterior").addEventListener("click", () => desplazar(-1));
   $("#siguiente").addEventListener("click", () => desplazar(1));
-  const zoom = (f) => {
-    if (!completo.pdf) return;
-    completo.escala = Math.min(4, Math.max(0.3, (completo.escala ?? completo.ajuste) * f));
-    pintar(completo);
-  };
+  /* ---------- Zoom ---------- */
+  const limitar = (e) => Math.min(4, Math.max(completo.ajuste * 0.6, e));
+
+  // Amplía al instante estirando lo ya dibujado y manteniendo quieto el punto (fx, fy) de la pantalla.
+  function zoomVisual(nueva, fx, fy, origen) {
+    const z = $("#paginas");
+    const o = origen || { sl: z.scrollLeft, st: z.scrollTop, fx, fy, escala: completo.escalaVisual };
+    const k = nueva / completo.escalaPintada;
+    z.querySelectorAll("canvas").forEach((c) => {
+      c.style.width = Math.floor(c.dataset.w * k) + "px";
+      c.style.height = Math.floor(c.dataset.h * k) + "px";
+    });
+    const f = nueva / o.escala;
+    z.scrollLeft = (o.sl + o.fx) * f - fx;
+    z.scrollTop = (o.st + o.fy) * f - fy;
+    completo.escalaVisual = nueva;
+    $("#zoom").textContent = Math.round(nueva * 100) + " %";
+  }
+
+  let redibujo;
+  function fijarZoom(nueva, fx, fy) {
+    if (!completo.pdf || !completo.escalaPintada) return;
+    const z = $("#paginas");
+    nueva = limitar(nueva);
+    if (Math.abs(nueva - completo.ajuste) / completo.ajuste < 0.04) nueva = completo.ajuste;
+    zoomVisual(nueva, fx ?? z.clientWidth / 2, fy ?? z.clientHeight / 2);
+    completo.escala = nueva;
+    clearTimeout(redibujo);
+    redibujo = setTimeout(() => pintar(completo, true), 120);
+  }
+
+  const zoom = (f) => fijarZoom((completo.escalaVisual || completo.ajuste) * f);
   $("#mas").addEventListener("click", () => zoom(1.2));
   $("#menos").addEventListener("click", () => zoom(1 / 1.2));
-  $("#ajustar").addEventListener("click", () => { completo.escala = null; pintar(completo); });
+  $("#ajustar").addEventListener("click", () => { completo.escala = null; pintar(completo, true); });
 
   document.addEventListener("keydown", (e) => {
     if ($("#visor").hidden) return;
@@ -474,6 +519,65 @@
     };
     zona.addEventListener("touchend", soltar);
     zona.addEventListener("touchcancel", () => { activo = false; recolocar(true); });
+  })();
+
+  /* ---------- Pellizcar para ampliar y doble toque (pantallas táctiles) ---------- */
+  (() => {
+    const zona = $("#paginas");
+    let pellizco = null;
+    const medio = (t, r) => ({ x: (t[0].clientX + t[1].clientX) / 2 - r.left, y: (t[0].clientY + t[1].clientY) / 2 - r.top });
+    const distancia = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+
+    zona.addEventListener("touchstart", (e) => {
+      if (e.touches.length !== 2 || !completo.pdf) return;
+      clearTimeout(redibujo);
+      const m = medio(e.touches, zona.getBoundingClientRect());
+      pellizco = { d0: distancia(e.touches), escala: completo.escalaVisual, sl: zona.scrollLeft, st: zona.scrollTop, fx: m.x, fy: m.y };
+    }, { passive: true });
+
+    zona.addEventListener("touchmove", (e) => {
+      if (!pellizco || e.touches.length !== 2) return;
+      e.preventDefault();                 // que el navegador no amplíe toda la página
+      const m = medio(e.touches, zona.getBoundingClientRect());
+      const nueva = limitar(pellizco.escala * distancia(e.touches) / pellizco.d0);
+      zoomVisual(nueva, m.x, m.y, pellizco);   // amplía y, a la vez, sigue el movimiento de los dos dedos
+    }, { passive: false });
+
+    const fin = (e) => {
+      if (!pellizco || e.touches.length >= 2) return;
+      pellizco = null;
+      let nueva = completo.escalaVisual;
+      if (Math.abs(nueva - completo.ajuste) / completo.ajuste < 0.04) {
+        zoomVisual(completo.ajuste, zona.clientWidth / 2, 0);
+        nueva = completo.ajuste;
+      }
+      completo.escala = nueva;
+      pintar(completo, true);
+    };
+    zona.addEventListener("touchend", fin);
+    zona.addEventListener("touchcancel", fin);
+
+    // Doble toque: amplía al 220 % del ancho de pantalla en el punto tocado, o vuelve al ancho de pantalla.
+    let ultimo = { t: 0, x: 0, y: 0 }, inicio = null;
+    zona.addEventListener("touchstart", (e) => {
+      inicio = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() } : null;
+    }, { passive: true });
+    zona.addEventListener("touchend", (e) => {
+      if (!inicio || e.touches.length || !e.changedTouches.length) return;
+      const t = e.changedTouches[0];
+      if (Math.hypot(t.clientX - inicio.x, t.clientY - inicio.y) > 12 || Date.now() - inicio.t > 300) { ultimo.t = 0; return; }
+      const ahora = Date.now();
+      if (ahora - ultimo.t < 320 && Math.hypot(t.clientX - ultimo.x, t.clientY - ultimo.y) < 40) {
+        ultimo.t = 0;
+        const r = zona.getBoundingClientRect();
+        const ampliado = completo.escalaVisual > completo.ajuste * 1.05;
+        fijarZoom(ampliado ? completo.ajuste : completo.ajuste * 2.2, t.clientX - r.left, t.clientY - r.top);
+      } else ultimo = { t: ahora, x: t.clientX, y: t.clientY };
+    });
+
+    // Safari (iPhone) usa sus propios eventos de gesto para ampliar la página: los anulamos dentro del visor.
+    ["gesturestart", "gesturechange"].forEach((n) =>
+      document.addEventListener(n, (e) => { if (!$("#visor").hidden) e.preventDefault(); }, { passive: false }));
   })();
 
   // Aviso del gesto: solo en pantallas táctiles y solo las primeras veces.
