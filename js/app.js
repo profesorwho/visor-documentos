@@ -142,8 +142,10 @@
     $("#pestanas").innerHTML = estado.grupos.map((g, i) => {
       const n = estado.docs.filter((d) => d.grupo === g).length;
       const activo = g === estado.grupo;
-      return `<button class="pestana" role="tab" aria-selected="${activo}" data-grupo="${escapar(g)}">
-        <span class="pestana-num">${i + 1}</span>${escapar(g)}<span class="pestana-total">${n}</span></button>`;
+      const corto = (C.nombresCortos || {})[g] || g;
+      return `<button class="pestana" role="tab" aria-selected="${activo}" data-grupo="${escapar(g)}" title="${escapar(g)}">
+        <span class="pestana-num">${i + 1}</span><span class="pestana-nombre">${escapar(g)}</span><span class="pestana-corto">${escapar(corto)}</span>
+        <span class="pestana-total">${n} doc.</span></button>`;
     }).join("");
   }
 

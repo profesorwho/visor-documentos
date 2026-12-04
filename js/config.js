@@ -14,6 +14,13 @@ window.VISOR_CONFIG = {
   rama: "",             // vacío = rama principal del repositorio
   carpeta: "documentos",
 
+  // Nombres cortos de los supuestos para el móvil (si falta alguno, se usa el nombre completo).
+  nombresCortos: {
+    "Financiación del circulante": "Financiación",
+    "Descuento de efectos y remesas SEPA": "Descuento y SEPA",
+    "Operaciones del tercer trimestre": "3.er trimestre"
+  },
+
   titulo: "Visor de documentos",
   antetitulo: "Documentación simulada",
   descripcion: "Facturas, albaranes, recibos y demás documentos simulados para trabajar los supuestos de contabilidad."
