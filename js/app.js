@@ -280,6 +280,7 @@
       canvas.style.height = Math.floor(vp.height) + "px";
       canvas.setAttribute("aria-label", "Página " + i + " de " + pdf.numPages);
       if (i === 1) v.contenedor.replaceChildren(canvas); else v.contenedor.appendChild(canvas);
+      if (i === 1 && v.alPintar) v.alPintar();
       await pagina.render({
         canvasContext: canvas.getContext("2d"),
         viewport: vp,
@@ -292,7 +293,12 @@
   const completo = crearLienzo($("#paginas"), {
     margen: window.innerWidth < 760 ? 16 : 40,
     maxAjuste: 1.5,
-    alCambiarEscala: (e) => { $("#zoom").textContent = Math.round(e * 100) + " %"; }
+    alCambiarEscala: (e) => { $("#zoom").textContent = Math.round(e * 100) + " %"; },
+    // Si el documento ampliado no cabe a lo ancho, el gesto horizontal sirve para moverlo, no para cambiar de documento.
+    alPintar: () => {
+      const z = $("#paginas");
+      z.classList.toggle("ancho", z.scrollWidth > z.clientWidth + 4);
+    }
   });
 
   /* ---------- Vista previa ---------- */
@@ -347,6 +353,8 @@
     $("#descargar").setAttribute("download", d.relativa.split("/").pop());
     $("#anterior").disabled = pos <= 0;
     $("#siguiente").disabled = pos === lista.length - 1;
+    $("#posicion").textContent = (pos + 1) + " / " + lista.length;
+    mostrarPista();
     document.title = d.titulo + " — Visor de documentos";
 
     $("#visor").hidden = false;
@@ -406,6 +414,82 @@
       if (preview.pdf && !esMovil()) pintar(preview);
     }, 200);
   });
+
+  /* ---------- Deslizar para cambiar de documento (pantallas táctiles) ---------- */
+  (() => {
+    const zona = $("#paginas");
+    let x0 = 0, y0 = 0, dx = 0, activo = false, horizontal = null;
+
+    const recolocar = (animado) => {
+      zona.style.transition = animado ? "transform .2s ease, opacity .2s ease" : "none";
+      zona.style.transform = "";
+      zona.style.opacity = "";
+    };
+    const enBorde = (sentido) => {
+      const lista = docsDelGrupo();
+      const pos = lista.indexOf(estado.completo);
+      return sentido > 0 ? pos >= lista.length - 1 : pos <= 0;
+    };
+
+    zona.addEventListener("touchstart", (e) => {
+      activo = e.touches.length === 1 && !zona.classList.contains("ancho");
+      if (!activo) return;
+      x0 = e.touches[0].clientX; y0 = e.touches[0].clientY;
+      dx = 0; horizontal = null;
+      zona.style.transition = "none";
+    }, { passive: true });
+
+    zona.addEventListener("touchmove", (e) => {
+      if (!activo) return;
+      if (e.touches.length !== 1) { activo = false; recolocar(true); return; }
+      const mx = e.touches[0].clientX - x0, my = e.touches[0].clientY - y0;
+      if (horizontal === null && (Math.abs(mx) > 10 || Math.abs(my) > 10)) horizontal = Math.abs(mx) > Math.abs(my) * 1.2;
+      if (!horizontal) return;
+      dx = mx;
+      const resistencia = enBorde(dx < 0 ? 1 : -1) ? 0.3 : 1;   // en el primero y el último, el gesto "rebota"
+      zona.style.transform = `translateX(${dx * resistencia}px)`;
+      zona.style.opacity = String(1 - Math.min(Math.abs(dx) / 700, 0.35));
+    }, { passive: true });
+
+    const soltar = () => {
+      if (!activo) return;
+      activo = false;
+      const paso = dx < 0 ? 1 : -1;
+      const umbral = Math.min(90, zona.clientWidth * 0.22);
+      if (!horizontal || Math.abs(dx) < umbral || enBorde(paso)) return recolocar(true);
+
+      // Sale el documento actual hacia el lado del gesto y entra el siguiente por el contrario.
+      zona.style.transition = "transform .16s ease-in, opacity .16s ease-in";
+      zona.style.transform = `translateX(${paso > 0 ? -100 : 100}%)`;
+      zona.style.opacity = "0";
+      setTimeout(() => {
+        desplazar(paso);
+        zona.style.transition = "none";
+        zona.style.transform = `translateX(${paso > 0 ? 35 : -35}%)`;
+        void zona.offsetWidth;
+        recolocar(true);
+      }, 160);
+    };
+    zona.addEventListener("touchend", soltar);
+    zona.addEventListener("touchcancel", () => { activo = false; recolocar(true); });
+  })();
+
+  // Aviso del gesto: solo en pantallas táctiles y solo las primeras veces.
+  function mostrarPista() {
+    if (!window.matchMedia("(pointer: coarse)").matches) return;
+    let vistas = 0;
+    try { vistas = Number(localStorage.getItem("visor:pista") || 0); } catch (e) { /* sin almacenamiento */ }
+    if (vistas >= 2) return;
+    try { localStorage.setItem("visor:pista", String(vistas + 1)); } catch (e) { /* nada */ }
+    const pista = $("#pista");
+    pista.hidden = false;
+    pista.classList.remove("fuera");
+    clearTimeout(mostrarPista.t);
+    mostrarPista.t = setTimeout(() => {
+      pista.classList.add("fuera");
+      setTimeout(() => { pista.hidden = true; }, 400);
+    }, 2600);
+  }
 
   /* ---------- Enlaces directos: #ver=carpeta/archivo.pdf ---------- */
   function segunHash() {
